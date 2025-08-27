@@ -1,0 +1,18 @@
+[package]
+name = "file_type"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+[lib]
+name = "file_type"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.25.0", features = ["extension-module"] }
+anyhow = "1.0.98"
+atomic-write-file = "0.2.3"
+bincode = { version = "1.3", features = [] }
+bytemuck = {version="1.23.1", features=["extern_crate_alloc"]}
+env = "1.0.1"
+serde = { version = "1.0.219", features = ["derive", "std"] }
