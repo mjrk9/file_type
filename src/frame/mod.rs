@@ -11,6 +11,8 @@ use std::io::{BufRead, BufReader, Read, Seek, Write};
 use std::iter::zip;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+static _START_BYTES: &[u8; 6] =  b"...MAX";
+
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub struct FrameHeader {
     // Timestamp for identification
@@ -83,12 +85,12 @@ impl Frame {
             .collect()
     }
 
-    pub fn axis_keys_at<'py>(&self, py: Python<'py>, axis_index: usize) -> PyResult<Vec<PyObject>> {
-        if axis_index >= self.axis_keys.len() {
-            return Err(pyo3::exceptions::PyIndexError::new_err(
-                "Axis index out of range",
-            ));
-        }
+    // pub fn axis_keys_at<'py>(&self, py: Python<'py>, axis_index: usize) -> PyResult<Vec<PyObject>> {
+    //     if axis_index >= self.axis_keys.len() {
+    //         return Err(pyo3::exceptions::PyIndexError::new_err(
+    //             "Axis index out of range",
+    //         ));
+    //     }
 
         // let py_list = match &self.axis_keys[axis_index] {
         //     AxisKeys::Strings(keys) => PyList::new(py, keys).unwrap(),
@@ -113,17 +115,17 @@ impl Frame {
         //     AxisKeys::None => vec![],
         // };
 
-        let py_keys: Vec<Py<PyAny>> = match &self.axis_keys[idx] {
-            AxisKeys::Strings(keys) => keys.iter().map(|s| s.into_py(py)).collect(),
-            AxisKeys::U32(keys) => keys.iter().map(|v| v.into_py(py)).collect(),
-            AxisKeys::F64(keys) => keys.iter().map(|v| v.into_py(py)).collect(),
-            AxisKeys::None => vec![],
-        };
+        // let py_keys: Vec<Py<PyAny>> = match &self.axis_keys[idx] {
+        //     AxisKeys::Strings(keys) => keys.iter().map(|s| s.into_py(py)).collect(),
+        //     AxisKeys::U32(keys) => keys.iter().map(|v| v.into_py(py)).collect(),
+        //     AxisKeys::F64(keys) => keys.iter().map(|v| v.into_py(py)).collect(),
+        //     AxisKeys::None => vec![],
+        // };
         
-        let py_list = PyList::new(py, py_keys);
-        Ok(py_list)
+        // let py_list = PyList::new(py, py_keys);
+        // Ok(py_list)
 
-    }
+    // }
 
     #[classmethod]
     fn from_data(_cls: &Bound<'_, PyType>, keys: Vec<String>, data: Vec<String>) -> Self {
@@ -169,7 +171,12 @@ impl Frame {
 
     pub fn load_frame_from_file(path: &str) -> anyhow::Result<Frame> {
         let file = File::open(path)?;
-        let reader = BufReader::new(file);
+        let mut reader = BufReader::new(file);
+        let mut buf: [u8; 6] = [0, 0, 0, 0, 0, 0];
+        reader.read_exact(&mut buf)?;
+        if buf != *_START_BYTES {
+            panic!("Invalid starting bytes {:?}", buf);
+        }
         let frame: Frame = bincode::deserialize_from(reader)?;
         Ok(frame)
     }
@@ -298,10 +305,12 @@ pub fn write_file_update_index(file: &mut File, frame: &Frame, index: &mut Frame
 #[cfg(test)]
 mod test {
 
+    use crate::frame::_START_BYTES;
+
     use super::write_file_update_index;
     use super::{AxisKey, AxisKeys, DataType, Frame, FrameIndex, FrameIndexEntry};
     use std::fs::File;
-    use std::io::Write;
+    use std::io::{Read, Write};
 
     #[test]
     fn test_frame() {
@@ -323,6 +332,7 @@ mod test {
 
         let mut file2 = File::create(path.clone()).unwrap();
         let buffer = bincode::serialize(&frame).unwrap();
+        file2.write(_START_BYTES).unwrap();
         file2.write(&buffer).unwrap();
 
         assert_eq!(
@@ -356,6 +366,7 @@ mod test {
 
         let mut file3 = File::create(path.clone()).unwrap();
         let buffer = bincode::serialize(&frame).unwrap();
+        file3.write(_START_BYTES).unwrap();
         file3.write(&buffer).unwrap();
 
         assert_eq!(
